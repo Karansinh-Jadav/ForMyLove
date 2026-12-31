@@ -802,6 +802,33 @@
         const song = $('song');
         let started = false, opening = false, scheduleIndex = 0, sceneStarted = 0;
         let sceneTimer, clockTimer, petalTimer, fireworksTimer, typeTimer, countdownTimer, hugTimer;
+        let wakeLock = null;
+
+        /* Keep the screen awake while the story is playing */
+        async function keepScreenOn() {
+            try {
+                if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    wakeLock.addEventListener('release', () => { wakeLock = null; });
+                }
+            } catch (err) {
+                console.log('Screen Wake Lock unavailable:', err);
+            }
+        }
+
+        /* Re-acquire the wake lock if the page becomes visible again */
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && started) {
+                keepScreenOn();
+            }
+        });
+
+        function releaseScreenLock() {
+            if (wakeLock) {
+                wakeLock.release().catch(() => { });
+                wakeLock = null;
+            }
+        }
 
         const chapters = [
             ['Tum', 'Tum meri life ki sabse pyari cheez ho. Kabhi kabhi sochta hoon, kitna lucky hoon ki tum meri life mein ho.'],
@@ -896,6 +923,7 @@
             scheduleIndex = index;
             if (index >= schedule.length) {
                 clearInterval(clockTimer);
+                releaseScreenLock();
                 setClock(TOTAL);
                 return;
             }
@@ -982,6 +1010,7 @@
         function openStory() {
             if (opening) return;
             opening = true;
+            keepScreenOn();
             $('openingEnvelope').classList.add('open');
             $('openBtn').textContent = 'Your story is beginning...';
             song.volume = .5;
@@ -996,6 +1025,7 @@
             clearSceneEffects();
             clearInterval(clockTimer); clearInterval(petalTimer);
             started = opening = false;
+            releaseScreenLock();
             scheduleIndex = 0;
             showScreen('');
             $('opening').classList.remove('hide');
